@@ -1,0 +1,166 @@
+---
+title: "Put the denominator next to the bar"
+descriptionMeta: "Build a horizontal bar chart in R and ggplot2 that shows coverage, raw counts and denominators. See why the ranking changes when you divide by the group size."
+descriptionTop: "Which group has the most observations? Which has the best coverage? Use ggplot2 to show why these questions have different answers, and keep the sample sizes in view."
+sectionText: "Barplot section"
+sectionLink: "barplot.html"
+DataToVizText: "Data to Viz"
+DataToVizLink: "data-to-viz.com/graph/barplot.html"
+url: "web-barplot-counts-and-coverage"
+output:
+  html_document:
+    self_contained: false
+    mathjax: default
+    lib_dir: libs
+    template: template_rgg.html
+    toc: true
+    toc_float: true
+    toc_depth: 2
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(dev = "ragg_png", dpi = 144, out.width = "100%")
+```
+
+<div class="container">
+
+# Start with a choice
+***
+
+A catalogue lists 50 prices for robot actuators and joint modules, but only
+27 for educational robots. Which group is better documented? Try answering
+before looking at the group sizes below.
+
+This example comes from Julien Gadea, founder of [Global Robot Index](https://globalrobotindex.com/en/price-index?utm_source=r_graph_gallery&utm_medium=referral&utm_campaign=robot_data_jan27&utm_content=coverage).
+We use a frozen dataset so the chart will still give the same results when
+the live index changes.
+
+# Libraries
+***
+
+The calculations use base R. We only need **ggplot2** to draw the charts.
+To knit the full article, also install **ragg** for PNG output.
+
+```{r libraries}
+library(ggplot2)
+```
+
+# Get the data
+***
+
+The [December 2026 archive](https://doi.org/10.5281/zenodo.25751693)
+has one row per category in its price table. A model counts once if the
+index recorded a shop price for it. A missing price does not mean the
+product was free or unavailable.
+
+```{r data}
+archive <- "https://zenodo.org/records/25751693/files/"
+file <- "robot-price-index-2026-12-en.csv"
+prices <- read.csv(paste0(archive, file, "?download=1"))
+
+d <- data.frame(
+  group = prices$category_name,
+  observed = prices$models_with_price,
+  total = prices$models_listed
+)
+
+stopifnot(!anyNA(d), !anyDuplicated(d$group), all(d$total > 0),
+          all(d$observed >= 0), all(d$observed <= d$total))
+```
+
+# Count the observations
+***
+
+The counts are already in the file, so use `geom_col()`. The default
+`geom_bar()` would count rows, giving ten identical bars.
+
+```{r counts, fig.width=9, fig.height=4.3, fig.alt="Actuators lead with 50 observed prices. Education robots rank third with 27."}
+ggplot(d, aes(x = observed, y = reorder(group, observed))) +
+  geom_col(fill = "#32647B", width = 0.65) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.04))) +
+  labs(x = "Models with a recorded shop price", y = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.major.y = element_blank())
+```
+
+# Change the question
+***
+
+For coverage, each category needs its own denominator. The 50 actuator
+prices come from 430 listings. The 27 education prices come from just 67.
+Dividing moves education from third place to first.
+
+```{r ratios}
+d$coverage <- d$observed / d$total
+d$label <- sprintf("%.1f%%", 100 * d$coverage)
+d$sample <- sprintf("%d of %d", d$observed, d$total)
+
+# Reserve one colour for the two groups in the opening question.
+d$focus <- d$group %in% c("Education robots",
+                          "Robot actuators and joint modules")
+```
+
+# Give the counts a column of their own
+***
+
+Put the percentage at the tip of each bar and align the counts on the
+right. The reader can now compare sample sizes by scanning straight down
+instead of hunting for numbers at different bar lengths.
+
+The plot uses fractions internally. Placing the counts at `x = 0.65`
+gives the longest bar room for its label. Set the tick marks separately
+so they stop before the text column. Give the discrete axis an extra row
+of space at the top for the column header. For another dataset, move the column
+beyond the largest fraction and adjust the breaks.
+
+```{r coverage, fig.width=10, fig.height=6.1, fig.alt="Education robots have the highest coverage, 27 of 67 or 40.3 percent. Actuators have 50 of 430 or 11.6 percent. Humanoids have the lowest coverage, 8 of 208."}
+ggplot(d, aes(x = coverage, y = reorder(group, coverage))) +
+  geom_col(aes(fill = focus), width = 0.64) +
+  geom_text(aes(label = label), hjust = 0, nudge_x = 0.009,
+            colour = "#17354B", size = 3.7) +
+  geom_text(aes(label = sample), x = 0.65, hjust = 1,
+            colour = "#43566A", size = 3.7) +
+  annotate("text", x = 0.65, y = nrow(d) + 0.75, hjust = 1,
+           label = "Priced / listed", fontface = "bold", size = 3.7) +
+  scale_y_discrete(expand = expansion(add = c(0.6, 1.25))) +
+  scale_fill_manual(values = c("TRUE" = "#00796F", "FALSE" = "#A4BCCB"),
+                    guide = "none") +
+  scale_x_continuous(
+    limits = c(0, 0.66), breaks = (0:4) / 10,
+    labels = function(x) paste0(round(x * 100), "%"),
+    expand = expansion(mult = 0)
+  ) +
+  labs(
+    title = "Fewer prices, better coverage",
+    subtitle = "Share of models with a recorded shop price by category",
+    caption = "Source: Global Robot Index, 29 Dec 2026 | CC BY 4.0 | doi:10.5281/zenodo.25751693",
+    x = NULL, y = NULL
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    panel.grid.minor = element_blank(),
+    panel.grid.major.y = element_blank(),
+    axis.text = element_text(colour = "#17354B", size = 11),
+    plot.title.position = "plot",
+    plot.title = element_text(size = 21, face = "bold", colour = "#17354B"),
+    plot.subtitle = element_text(margin = margin(b = 12)),
+    plot.caption.position = "plot",
+    plot.caption = element_text(hjust = 0, margin = margin(t = 14)),
+    plot.margin = margin(12, 16, 12, 12)
+  )
+```
+
+The chart answers a question about the catalogue. It cannot tell us whether
+the models with prices are typical of their category. If expensive systems
+are more likely to be sold by quotation, even the best-covered group could
+still give a misleading picture of prices.
+
+**Data credit:** Global Robot Index, [29 December 2026 snapshot](https://doi.org/10.5281/zenodo.25751693),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The coverage ratios
+and charts were calculated from the published counts.
+
+</div>
+
+```{r related, echo=FALSE}
+htmltools::includeHTML("htmlChunkRelatedRanking.html")
+```
